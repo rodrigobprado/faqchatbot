@@ -10,7 +10,7 @@ RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
 COPY . .
-RUN pnpm --filter "@faqchatbot/dashboard..." build
+RUN pnpm --filter @faqchatbot/contracts build && pnpm --filter @faqchatbot/dashboard build
 
 FROM nginx:1.27-alpine AS runner
 COPY --from=build /app/apps/dashboard/dist /usr/share/nginx/html
