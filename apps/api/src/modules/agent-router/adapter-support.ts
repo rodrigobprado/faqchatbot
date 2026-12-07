@@ -72,27 +72,27 @@ type UnknownRecord = Record<string, unknown>;
 const isRecord = (value: unknown): value is UnknownRecord =>
   typeof value === "object" && value !== null;
 
+const readPath = (payload: unknown, path: string): unknown => {
+  let current: unknown = payload;
+  for (const key of path.split(".")) {
+    if (!isRecord(current)) {
+      return undefined;
+    }
+    current = current[key];
+  }
+  return current;
+};
+
+const textAt = (payload: unknown, path: string): string | null => {
+  const value = readPath(payload, path);
+  return Array.isArray(value) ? collectArrayText(value) : asString(value);
+};
+
 export const pickResponseText = (payload: unknown, paths: readonly string[]): string => {
   for (const path of paths) {
-    let current: unknown = payload;
-    for (const key of path.split(".")) {
-      if (!isRecord(current)) {
-        current = undefined;
-        break;
-      }
-      current = current[key];
-    }
-
-    if (typeof current === "string") {
-      const text = asString(current);
-      if (text) {
-        return text;
-      }
-    } else if (Array.isArray(current)) {
-      const joined = collectArrayText(current);
-      if (joined) {
-        return joined;
-      }
+    const text = textAt(payload, path);
+    if (text) {
+      return text;
     }
   }
 
