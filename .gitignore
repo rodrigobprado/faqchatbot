@@ -17,3 +17,8 @@ backups/
 test-results/
 playwright-report/
 blob-report/
+
+# Artefatos de build fora de dist/ (tsc emite em dist/)
+packages/*/src/**/*.js
+packages/*/src/**/*.d.ts
+packages/*/src/**/*.map
