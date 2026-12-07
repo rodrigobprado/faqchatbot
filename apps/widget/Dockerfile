@@ -10,7 +10,7 @@ RUN pnpm install --frozen-lockfile
 
 FROM deps AS build
 COPY . .
-RUN pnpm --filter @faqchatbot/widget build
+RUN pnpm --filter "@faqchatbot/widget..." build
 
 FROM nginx:1.27-alpine AS runner
 COPY apps/widget/nginx.conf /etc/nginx/conf.d/default.conf
