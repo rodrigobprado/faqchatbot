@@ -50,7 +50,7 @@ afterEach(() => {
 const createChatService = () =>
   new ChatService(
     db,
-    new ChatStreamBroker(),
+    new ChatStreamBroker(redis),
     new AgentRouterService(db, new AnalyticsService(db)),
     rateLimit,
     new AnalyticsService(db),
@@ -147,7 +147,7 @@ describe("ChatService.sendMessage", () => {
   });
 
   it("streams typing and token events, then persists and emits the assistant reply", async () => {
-    const broker = new ChatStreamBroker();
+    const broker = new ChatStreamBroker(redis);
     const chatService = new ChatService(
       db,
       broker,
@@ -194,7 +194,7 @@ describe("ChatService.sendMessage", () => {
   });
 
   it("emits a generic error event when the agent has no provider configured", async () => {
-    const broker = new ChatStreamBroker();
+    const broker = new ChatStreamBroker(redis);
     const chatService = new ChatService(
       db,
       broker,
