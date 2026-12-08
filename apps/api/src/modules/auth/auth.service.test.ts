@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { parseEnvironment } from "@faqchatbot/config";
-import { UnauthorizedException } from "@nestjs/common";
+import { HttpStatus, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
+import { Redis } from "ioredis";
 import type { Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hashPassword } from "../../auth/password.js";
@@ -13,6 +14,8 @@ import { createRolesRepository } from "../../db/repositories/roles.repository.js
 import { createTenantsRepository } from "../../db/repositories/tenants.repository.js";
 import { createUserRolesRepository } from "../../db/repositories/user-roles.repository.js";
 import { createUsersRepository } from "../../db/repositories/users.repository.js";
+import { createAuditLogsRepository } from "../../db/repositories/audit-logs.repository.js";
+import { RateLimiterService } from "../rate-limit/rate-limiter.service.js";
 import { AuthService } from "./auth.service.js";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -23,6 +26,10 @@ if (!databaseUrl) {
 let db: Database;
 let client: Sql;
 let authService: AuthService;
+let redis: Redis;
+
+// A fresh "IP" per call keeps tests (and re-runs within the window) out of each other's buckets.
+const anyIp = () => randomUUID();
 
 const createLoggedInFixture = async (password: string) => {
   const plans = createPlansRepository(db);
@@ -55,11 +62,14 @@ const createLoggedInFixture = async (password: string) => {
 
 beforeAll(() => {
   ({ db, client } = createDatabase(databaseUrl));
-  authService = new AuthService(db, parseEnvironment(process.env), new JwtService());
+  const env = parseEnvironment(process.env);
+  redis = new Redis(env.REDIS_URL);
+  authService = new AuthService(db, env, new JwtService(), new RateLimiterService(redis));
 });
 
 afterAll(async () => {
   await client.end();
+  redis.disconnect();
 });
 
 describe("AuthService.login", () => {
@@ -67,7 +77,7 @@ describe("AuthService.login", () => {
     const password = "correct horse battery staple";
     const { email, user } = await createLoggedInFixture(password);
 
-    const result = await authService.login(email, password);
+    const result = await authService.login(email, password, anyIp());
 
     expect(result.user).toEqual({ id: user.id, email, tenantId: user.tenantId, roles: ["admin"] });
     expect(result.expiresInSeconds).toBeGreaterThan(0);
@@ -77,7 +87,7 @@ describe("AuthService.login", () => {
   it("rejects a wrong password", async () => {
     const { email } = await createLoggedInFixture("correct horse battery staple");
 
-    await expect(authService.login(email, "wrong password")).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(authService.login(email, "wrong password", anyIp())).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it("rejects an unknown email", async () => {
@@ -87,27 +97,54 @@ describe("AuthService.login", () => {
   });
 });
 
+describe("AuthService.login hardening", () => {
+  it("throttles repeated attempts against the same email", async () => {
+    const { email } = await createLoggedInFixture("correct horse battery staple");
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      await expect(authService.login(email, "wrong password", anyIp())).rejects.toBeInstanceOf(UnauthorizedException);
+    }
+
+    await expect(authService.login(email, "correct horse battery staple", anyIp())).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS
+    });
+  });
+
+  it("records failed attempts in the audit log", async () => {
+    const { email, user, tenant } = await createLoggedInFixture("correct horse battery staple");
+    const ip = anyIp();
+
+    await expect(authService.login(email, "wrong password", ip)).rejects.toBeInstanceOf(UnauthorizedException);
+
+    const logs = await createAuditLogsRepository(db).listByTenantId(tenant.id, {});
+    expect(logs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ action: "auth.login_failed", targetId: user.id, metadata: { ip } })
+      ]),
+    );
+  });
+});
+
 describe("AuthService.refresh", () => {
   it("issues a new access token from a valid refresh token", async () => {
     const password = "correct horse battery staple";
     const { email } = await createLoggedInFixture(password);
-    const { refreshToken } = await authService.login(email, password);
+    const { refreshToken } = await authService.login(email, password, anyIp());
 
-    const result = await authService.refresh(refreshToken);
+    const result = await authService.refresh(refreshToken, anyIp());
 
     expect(result.accessToken).toBeTruthy();
     expect(result.expiresInSeconds).toBeGreaterThan(0);
   });
 
   it("rejects a malformed refresh token", async () => {
-    await expect(authService.refresh("not-a-jwt")).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(authService.refresh("not-a-jwt", anyIp())).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it("rejects an access token presented as a refresh token", async () => {
     const password = "correct horse battery staple";
     const { email } = await createLoggedInFixture(password);
-    const { accessToken } = await authService.login(email, password);
+    const { accessToken } = await authService.login(email, password, anyIp());
 
-    await expect(authService.refresh(accessToken)).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(authService.refresh(accessToken, anyIp())).rejects.toBeInstanceOf(UnauthorizedException);
   });
 });

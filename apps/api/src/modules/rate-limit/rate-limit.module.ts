@@ -6,6 +6,6 @@ import { RateLimitService } from "./rate-limit.service.js";
 @Module({
   imports: [AnalyticsModule],
   providers: [RateLimiterService, RateLimitService],
-  exports: [RateLimitService]
+  exports: [RateLimitService, RateLimiterService]
 })
 export class RateLimitModule {}

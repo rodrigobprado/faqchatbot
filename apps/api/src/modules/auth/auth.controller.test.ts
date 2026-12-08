@@ -7,9 +7,9 @@ describe("AuthController", () => {
     const login = vi.fn().mockResolvedValue({ accessToken: "a", refreshToken: "r", expiresInSeconds: 900 });
     const controller = new AuthController({ login } as unknown as AuthService);
 
-    const result = await controller.login({ email: "admin@example.com", password: "correct horse battery" });
+    const result = await controller.login({ email: "admin@example.com", password: "correct horse battery" }, "203.0.113.7");
 
-    expect(login).toHaveBeenCalledWith("admin@example.com", "correct horse battery");
+    expect(login).toHaveBeenCalledWith("admin@example.com", "correct horse battery", "203.0.113.7");
     expect(result.accessToken).toBe("a");
   });
 
@@ -17,9 +17,9 @@ describe("AuthController", () => {
     const refresh = vi.fn().mockResolvedValue({ accessToken: "new-a", expiresInSeconds: 900 });
     const controller = new AuthController({ refresh } as unknown as AuthService);
 
-    const result = await controller.refresh({ refreshToken: "refresh-token" });
+    const result = await controller.refresh({ refreshToken: "refresh-token" }, "203.0.113.7");
 
-    expect(refresh).toHaveBeenCalledWith("refresh-token");
+    expect(refresh).toHaveBeenCalledWith("refresh-token", "203.0.113.7");
     expect(result.accessToken).toBe("new-a");
   });
 });

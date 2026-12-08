@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from "@nestjs/common";
+import { Body, Controller, HttpCode, HttpStatus, Ip, Post } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 // NestJS's emitDecoratorMetadata needs a real (non `import type`) reference to
 // resolve DI/ValidationPipe metatypes at runtime; `import type` here would make
@@ -17,13 +17,13 @@ export class AuthController {
 
   @Post("login")
   @HttpCode(HttpStatus.OK)
-  login(@Body() body: AdminLoginDto) {
-    return this.authService.login(body.email, body.password);
+  login(@Body() body: AdminLoginDto, @Ip() clientIp: string) {
+    return this.authService.login(body.email, body.password, clientIp);
   }
 
   @Post("refresh")
   @HttpCode(HttpStatus.OK)
-  refresh(@Body() body: RefreshTokenDto) {
-    return this.authService.refresh(body.refreshToken);
+  refresh(@Body() body: RefreshTokenDto, @Ip() clientIp: string) {
+    return this.authService.refresh(body.refreshToken, clientIp);
   }
 }
