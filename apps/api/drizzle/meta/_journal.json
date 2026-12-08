@@ -36,6 +36,13 @@
       "when": 1787865270848,
       "tag": "0004_add_domain_verification_token",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796690915660,
+      "tag": "0005_encrypt_webhook_secrets",
+      "breakpoints": true
     }
   ]
 }

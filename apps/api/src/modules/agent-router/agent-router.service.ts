@@ -3,6 +3,7 @@ import { createLogger } from "@faqchatbot/logger";
 import { Inject, Injectable } from "@nestjs/common";
 import type { Database } from "../../db/client.js";
 import { createTenantAgentConfigsRepository } from "../../db/repositories/tenant-agent-configs.repository.js";
+import { decryptSecret } from "../../auth/secret-box.js";
 import { createWebhookEndpointsRepository } from "../../db/repositories/webhook-endpoints.repository.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { AnalyticsService } from "../analytics/analytics.service.js";
@@ -89,9 +90,10 @@ export class AgentRouterService {
       throw new AgentRoutingError("Agent temporarily unavailable");
     }
 
-    const webhook = config.webhookEndpointId
+    const storedWebhook = config.webhookEndpointId
       ? await createWebhookEndpointsRepository(this.db).findById(config.webhookEndpointId)
       : null;
+    const webhook = storedWebhook ? { ...storedWebhook, secretRef: decryptSecret(storedWebhook.secretRef) } : null;
     const retryPolicy = parseRetryPolicy(config.retryPolicy);
 
     this.analytics.record({

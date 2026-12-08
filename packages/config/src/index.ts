@@ -14,7 +14,11 @@ export const environmentSchema = z.object({
   S3_BUCKET: z.string().min(1),
   S3_ACCESS_KEY_ID: z.string().min(1),
   S3_SECRET_ACCESS_KEY: z.string().min(1),
-  CORS_EXTRA_ORIGINS: z.string().default("")
+  CORS_EXTRA_ORIGINS: z.string().default(""),
+  // AES-256-GCM key for third-party credentials at rest: `head -c 32 /dev/urandom | base64`
+  SECRETS_ENCRYPTION_KEY: z
+    .string()
+    .refine((value) => Buffer.from(value, "base64").length === 32, "must be 32 bytes, base64-encoded")
 });
 
 export type PlatformEnvironment = z.infer<typeof environmentSchema>;

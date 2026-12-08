@@ -110,7 +110,8 @@ export const webhookEndpoints = pgTable(
     id: id(),
     tenantId: tenantIdColumn().references(() => tenants.id),
     url: text("url").notNull(),
-    secretRef: varchar("secret_ref", { length: 255 }).notNull(),
+    // AES-256-GCM ciphertext (see auth/secret-box.ts); longer than the plain key.
+    secretRef: text("secret_ref").notNull(),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: createdAt()
   },

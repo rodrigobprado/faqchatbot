@@ -11,7 +11,8 @@ const validEnvironment = {
   S3_REGION: "us-east-1",
   S3_BUCKET: "faqchatbot-local",
   S3_ACCESS_KEY_ID: "minioadmin",
-  S3_SECRET_ACCESS_KEY: "minioadmin"
+  S3_SECRET_ACCESS_KEY: "minioadmin",
+  SECRETS_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64")
 };
 
 describe("parseEnvironment", () => {

@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import type { Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { decryptSecret } from "../../auth/secret-box.js";
+import { createWebhookEndpointsRepository } from "../../db/repositories/webhook-endpoints.repository.js";
 import { createDatabase, type Database } from "../../db/client.js";
 import { createAnalyticsEventsRepository } from "../../db/repositories/analytics-events.repository.js";
 import { createAuditLogsRepository } from "../../db/repositories/audit-logs.repository.js";
@@ -317,6 +319,27 @@ describe("TenantsService", () => {
     const list = await tenantsService.listRoles(tenant.id);
     const found = list.find((row) => row.id === created.id);
     expect(found?.permissionSlugs).toEqual([permissionSlug]);
+  });
+
+  it("stores the agent secret encrypted and reuses the endpoint on re-save", async () => {
+    const plan = await createPlan();
+    const tenant = await tenantsService.create({ publicId: `tenant-${randomUUID()}`, name: "Acme Inc", planId: plan.id });
+    const save = (secret: string) =>
+      tenantsService.upsertAgentConfig(tenant.id, {
+        provider: "custom",
+        webhookUrl: "https://agent.example.com/hook",
+        webhookSecretRef: secret,
+        timeoutMs: 15000,
+        retryPolicy: {}
+      });
+
+    const first = await save("sk-first");
+    const second = await save("sk-second");
+
+    expect(second.webhookEndpointId).toBe(first.webhookEndpointId);
+    const endpoint = await createWebhookEndpointsRepository(db).findById(second.webhookEndpointId ?? "");
+    expect(endpoint?.secretRef).not.toContain("sk-second");
+    expect(decryptSecret(endpoint?.secretRef ?? "")).toBe("sk-second");
   });
 
   it("rejects an agent webhook pointing at an internal address", async () => {

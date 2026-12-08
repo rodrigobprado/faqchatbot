@@ -1,0 +1,1 @@
+ALTER TABLE "webhook_endpoints" ALTER COLUMN "secret_ref" SET DATA TYPE text;

@@ -36,6 +36,7 @@ import { createWebhookEndpointsRepository } from "../../db/repositories/webhook-
 import type { AccessTokenClaims } from "../auth/access-token-claims.js";
 import { assertCanGrant } from "../auth/tenant-access.js";
 import { assertPublicDestination } from "../agent-router/egress-guard.js";
+import { encryptSecret } from "../../auth/secret-box.js";
 import { DATABASE } from "../core/core.module.js";
 import { resolveRateLimitPolicy } from "../rate-limit/rate-limit-policy.js";
 
@@ -141,12 +142,12 @@ export class TenantsService {
 
     let webhookEndpointId: string | null = null;
     if (input.webhookUrl && input.webhookSecretRef) {
-      const endpoint = await createWebhookEndpointsRepository(this.db).create({
-        tenantId,
-        url: input.webhookUrl,
-        secretRef: input.webhookSecretRef
-      });
-      webhookEndpointId = endpoint.id;
+      // Reuse the tenant's endpoint so re-saving does not pile up orphaned secrets.
+      const endpoints = createWebhookEndpointsRepository(this.db);
+      const current = await createTenantAgentConfigsRepository(this.db).findByTenantId(tenantId);
+      const values = { url: input.webhookUrl, secretRef: encryptSecret(input.webhookSecretRef) };
+      const reused = current?.webhookEndpointId ? await endpoints.update(current.webhookEndpointId, values) : null;
+      webhookEndpointId = (reused ?? (await endpoints.create({ tenantId, ...values }))).id;
     }
 
     return createTenantAgentConfigsRepository(this.db).upsert({
