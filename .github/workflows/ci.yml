@@ -38,9 +38,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://faqchatbot:faqchatbot@localhost:5432/faqchatbot
       REDIS_URL: redis://localhost:6379
-      JWT_ACCESS_SECRET: ci-access-secret-value-123
-      JWT_WIDGET_SECRET: ci-widget-secret-value-123
-      JWT_REFRESH_SECRET: ci-refresh-secret-value-123
+      JWT_ACCESS_SECRET: ci-access-secret-value-0123456789abcdef
+      JWT_WIDGET_SECRET: ci-widget-secret-value-0123456789abcdef
+      JWT_REFRESH_SECRET: ci-refresh-secret-value-0123456789abcdef
       S3_ENDPOINT: http://localhost:9000
       S3_REGION: us-east-1
       S3_BUCKET: faqchatbot-ci

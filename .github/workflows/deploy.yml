@@ -157,6 +157,17 @@ jobs:
             printf 'SEED_ADMIN_PASSWORD=%s\n' "${SEED_PASSWORD}" >> "${BRANCH_DIR}/shared/.env"
           fi
 
+          # Segredos JWT vazios, placeholder do .env.example ou curtos (<32) sao trocados por valores aleatorios.
+          # Efeito colateral: invalida as sessoes emitidas com o segredo antigo (usuarios logam de novo).
+          for key in JWT_ACCESS_SECRET JWT_WIDGET_SECRET JWT_REFRESH_SECRET; do
+            current="$(grep "^${key}=" "${BRANCH_DIR}/shared/.env" | tail -n1 | cut -d= -f2- || true)"
+            if [ "${#current}" -lt 32 ] || [[ "${current}" == change-me* ]]; then
+              sed -i "/^${key}=/d" "${BRANCH_DIR}/shared/.env"
+              printf '%s=%s\n' "${key}" "$(openssl rand -hex 32)" >> "${BRANCH_DIR}/shared/.env"
+              echo "${key} regenerado"
+            fi
+          done
+
           # Gerada uma unica vez: trocar a chave torna ilegiveis os segredos ja cifrados no banco.
           if ! grep -Eq '^SECRETS_ENCRYPTION_KEY=.+' "${BRANCH_DIR}/shared/.env"; then
             sed -i '/^SECRETS_ENCRYPTION_KEY=/d' "${BRANCH_DIR}/shared/.env"

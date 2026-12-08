@@ -4,9 +4,9 @@ import { corsExtraOrigins, parseEnvironment } from "./index.js";
 const validEnvironment = {
   DATABASE_URL: "postgresql://user:pass@localhost:5432/app",
   REDIS_URL: "redis://localhost:6379",
-  JWT_ACCESS_SECRET: "access-secret-123",
-  JWT_WIDGET_SECRET: "widget-secret-123",
-  JWT_REFRESH_SECRET: "refresh-secret-123",
+  JWT_ACCESS_SECRET: "access-secret-value-for-tests-0123456789",
+  JWT_WIDGET_SECRET: "widget-secret-value-for-tests-0123456789",
+  JWT_REFRESH_SECRET: "refresh-secret-value-for-tests-0123456789",
   S3_ENDPOINT: "http://localhost:9000",
   S3_REGION: "us-east-1",
   S3_BUCKET: "faqchatbot-local",
