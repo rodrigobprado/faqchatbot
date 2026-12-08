@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ConflictException, NotFoundException } from "@nestjs/common";
+import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import type { Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDatabase, type Database } from "../../db/client.js";
@@ -317,6 +317,28 @@ describe("TenantsService", () => {
     const list = await tenantsService.listRoles(tenant.id);
     const found = list.find((row) => row.id === created.id);
     expect(found?.permissionSlugs).toEqual([permissionSlug]);
+  });
+
+  it("only lets an actor assign roles whose permissions they already hold", async () => {
+    const plan = await createPlan();
+    const tenant = await tenantsService.create({ publicId: `tenant-${randomUUID()}`, name: "Acme Inc", planId: plan.id });
+    const permissionSlug = `custom:${randomUUID()}`;
+    await createPermissionsRepository(db).create({ slug: permissionSlug });
+    await tenantsService.createRole(tenant.id, { slug: "power", name: "Power", permissionSlugs: [permissionSlug] });
+    const actor = (permissions: string[]) => ({
+      sub: "actor",
+      tenantId: tenant.id,
+      roles: [],
+      permissions,
+      scope: "admin" as const
+    });
+
+    await expect(
+      tenantsService.assertCanAssignRoles(tenant.id, ["power"], actor(["tenants:write"])),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      tenantsService.assertCanAssignRoles(tenant.id, ["power"], actor(["tenants:write", permissionSlug])),
+    ).resolves.toBeUndefined();
   });
 
   it("lists every global permission", async () => {

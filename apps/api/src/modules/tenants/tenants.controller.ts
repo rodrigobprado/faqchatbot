@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -19,6 +20,13 @@ import type { AccessTokenClaims } from "../auth/access-token-claims.js";
 import { RequirePermissions } from "../auth/decorators/require-permissions.decorator.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { TenantScopeGuard } from "../auth/guards/tenant-scope.guard.js";
+import {
+  PLATFORM_ADMIN_PERMISSION,
+  PLATFORM_ADMIN_ROLE,
+  assertCanGrant,
+  isPlatformAdmin
+} from "../auth/tenant-access.js";
 // NestJS's emitDecoratorMetadata needs real (non `import type`) references to
 // resolve ValidationPipe/DI metatypes at runtime for these classes.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -44,21 +52,23 @@ export type AuthenticatedAdminRequest = FastifyRequest & { user: AccessTokenClai
 
 @ApiTags("admin-tenants")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard, TenantScopeGuard)
 @Controller("v1/admin/tenants")
 export class TenantsController {
   constructor(private readonly tenantsService: TenantsService) {}
 
   @Post()
-  @RequirePermissions("tenants:write")
+  @RequirePermissions("tenants:write", PLATFORM_ADMIN_PERMISSION)
   create(@Body() body: CreateTenantDto) {
     return this.tenantsService.create(body);
   }
 
   @Get()
   @RequirePermissions("tenants:read")
-  list() {
-    return this.tenantsService.list();
+  async list(@Req() request: AuthenticatedAdminRequest) {
+    return isPlatformAdmin(request.user)
+      ? this.tenantsService.list()
+      : [await this.tenantsService.get(request.user.tenantId)];
   }
 
   @Get("plans")
@@ -73,14 +83,15 @@ export class TenantsController {
     return this.tenantsService.get(id);
   }
 
+  // Plan, status and publicId changes are platform decisions.
   @Patch(":id")
-  @RequirePermissions("tenants:write")
+  @RequirePermissions("tenants:write", PLATFORM_ADMIN_PERMISSION)
   update(@Param("id") id: string, @Body() body: UpdateTenantDto) {
     return this.tenantsService.update(id, body);
   }
 
   @Delete(":id")
-  @RequirePermissions("tenants:write")
+  @RequirePermissions("tenants:write", PLATFORM_ADMIN_PERMISSION)
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param("id") id: string) {
     return this.tenantsService.remove(id);
@@ -141,8 +152,9 @@ export class TenantsController {
     return this.tenantsService.getRateLimits(id);
   }
 
+  // A tenant raising its own limits would bypass its plan.
   @Put(":id/rate-limits")
-  @RequirePermissions("tenants:write")
+  @RequirePermissions("tenants:write", PLATFORM_ADMIN_PERMISSION)
   upsertRateLimit(@Param("id") id: string, @Body() body: RateLimitPolicyDto) {
     return this.tenantsService.upsertRateLimit(id, body);
   }
@@ -182,7 +194,8 @@ export class TenantsController {
 
   @Post(":id/users")
   @RequirePermissions("tenants:write")
-  createUser(@Param("id") id: string, @Body() body: CreateUserDto) {
+  async createUser(@Req() request: AuthenticatedAdminRequest, @Param("id") id: string, @Body() body: CreateUserDto) {
+    await this.tenantsService.assertCanAssignRoles(id, body.roleSlugs ?? [], request.user);
     return this.tenantsService.createUser(id, body);
   }
 
@@ -240,12 +253,13 @@ export class TenantsController {
 
   @Patch(":id/users/:userId/roles")
   @RequirePermissions("tenants:write")
-  updateUserRoles(
+  async updateUserRoles(
     @Req() request: AuthenticatedAdminRequest,
     @Param("id") id: string,
     @Param("userId") userId: string,
     @Body() body: UpdateTenantUserRolesDto,
   ) {
+    await this.tenantsService.assertCanAssignRoles(id, body.roleSlugs, request.user);
     return this.tenantsService.updateUserRoles(id, userId, body.roleSlugs, request.user.sub);
   }
 
@@ -257,7 +271,12 @@ export class TenantsController {
 
   @Post(":id/roles")
   @RequirePermissions("tenants:write")
-  createRole(@Param("id") id: string, @Body() body: CreateRoleDto) {
+  createRole(@Req() request: AuthenticatedAdminRequest, @Param("id") id: string, @Body() body: CreateRoleDto) {
+    // The seed grants every permission to roles with this slug, so only the platform may create one.
+    if (body.slug === PLATFORM_ADMIN_ROLE && !isPlatformAdmin(request.user)) {
+      throw new ForbiddenException("Reserved role slug");
+    }
+    assertCanGrant(request.user, body.permissionSlugs ?? []);
     return this.tenantsService.createRole(id, body);
   }
 }

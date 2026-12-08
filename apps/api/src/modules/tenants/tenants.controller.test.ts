@@ -1,9 +1,15 @@
+import { ForbiddenException } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 import type { TenantsService } from "./tenants.service.js";
 import { TenantsController } from "./tenants.controller.js";
 
 const fakeService = (overrides: Partial<Record<keyof TenantsService, ReturnType<typeof vi.fn>>>) =>
   overrides as unknown as TenantsService;
+
+
+const PLATFORM = { sub: "root", tenantId: "t0", roles: ["platform_admin"], permissions: ["tenants:read", "tenants:write", "plans:read", "plans:write", "platform:admin"], scope: "admin" as const };
+const TENANT_ADMIN = { sub: "actor-1", tenantId: "t1", roles: ["tenant_admin"], permissions: ["tenants:read", "tenants:write"], scope: "admin" as const };
+const asRequest = (user: typeof PLATFORM | typeof TENANT_ADMIN) => ({ user }) as unknown as AuthenticatedAdminRequest;
 
 describe("TenantsController", () => {
   it("delegates tenant creation", async () => {
@@ -16,13 +22,23 @@ describe("TenantsController", () => {
     expect(create).toHaveBeenCalledWith(body);
   });
 
-  it("delegates listing tenants", async () => {
+  it("lists every tenant for a platform admin", async () => {
     const list = vi.fn().mockResolvedValue([]);
     const controller = new TenantsController(fakeService({ list }));
 
-    await controller.list();
+    await controller.list(asRequest(PLATFORM));
 
     expect(list).toHaveBeenCalled();
+  });
+
+  it("lists only the caller's own tenant for a tenant admin", async () => {
+    const list = vi.fn();
+    const get = vi.fn().mockResolvedValue({ id: "t1" });
+    const controller = new TenantsController(fakeService({ list, get }));
+
+    await expect(controller.list(asRequest(TENANT_ADMIN))).resolves.toEqual([{ id: "t1" }]);
+    expect(list).not.toHaveBeenCalled();
+    expect(get).toHaveBeenCalledWith("t1");
   });
 
   it("delegates tenant update", async () => {
@@ -131,11 +147,13 @@ describe("TenantsController", () => {
 
   it("delegates creating a user", async () => {
     const createUser = vi.fn().mockResolvedValue({ id: "u1" });
-    const controller = new TenantsController(fakeService({ createUser }));
+    const assertCanAssignRoles = vi.fn().mockResolvedValue(undefined);
+    const controller = new TenantsController(fakeService({ createUser, assertCanAssignRoles }));
 
     const body = { email: "a@b.com", password: "password123", roleSlugs: ["support"] };
-    await controller.createUser("t1", body);
+    await controller.createUser(asRequest(TENANT_ADMIN), "t1", body);
 
+    expect(assertCanAssignRoles).toHaveBeenCalledWith("t1", ["support"], TENANT_ADMIN);
     expect(createUser).toHaveBeenCalledWith("t1", body);
   });
 
@@ -153,9 +171,22 @@ describe("TenantsController", () => {
     const controller = new TenantsController(fakeService({ createRole }));
 
     const body = { slug: "support", name: "Support", permissionSlugs: ["tenants:read"] };
-    await controller.createRole("t1", body);
+    await controller.createRole(asRequest(TENANT_ADMIN), "t1", body);
 
     expect(createRole).toHaveBeenCalledWith("t1", body);
+  });
+
+  it("refuses to create a role granting permissions the actor lacks", () => {
+    const createRole = vi.fn();
+    const controller = new TenantsController(fakeService({ createRole }));
+
+    expect(() =>
+      controller.createRole(asRequest(TENANT_ADMIN), "t1", { slug: "boss", name: "Boss", permissionSlugs: ["plans:write"] }),
+    ).toThrow(ForbiddenException);
+    expect(() =>
+      controller.createRole(asRequest(TENANT_ADMIN), "t1", { slug: "platform_admin", name: "x" }),
+    ).toThrow(ForbiddenException);
+    expect(createRole).not.toHaveBeenCalled();
   });
 
   it("delegates listing plans", async () => {
@@ -204,13 +235,15 @@ describe("TenantsController", () => {
   it("delegates user status and role updates with actor id", async () => {
     const updateUserStatus = vi.fn().mockResolvedValue({ id: "u1" });
     const updateUserRoles = vi.fn().mockResolvedValue({ id: "u1" });
-    const controller = new TenantsController(fakeService({ updateUserStatus, updateUserRoles }));
-    const request = { user: { sub: "actor-1" } } as unknown as AuthenticatedAdminRequest;
+    const assertCanAssignRoles = vi.fn().mockResolvedValue(undefined);
+    const controller = new TenantsController(fakeService({ updateUserStatus, updateUserRoles, assertCanAssignRoles }));
+    const request = asRequest(TENANT_ADMIN);
 
     await controller.updateUserStatus(request, "t1", "u1", { status: "suspended" });
     await controller.updateUserRoles(request, "t1", "u1", { roleSlugs: ["support"] });
 
     expect(updateUserStatus).toHaveBeenCalledWith("t1", "u1", "suspended", "actor-1");
+    expect(assertCanAssignRoles).toHaveBeenCalledWith("t1", ["support"], TENANT_ADMIN);
     expect(updateUserRoles).toHaveBeenCalledWith("t1", "u1", ["support"], "actor-1");
   });
 });

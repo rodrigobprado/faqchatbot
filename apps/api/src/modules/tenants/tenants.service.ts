@@ -33,6 +33,8 @@ import { createTenantDomainsRepository } from "../../db/repositories/tenant-doma
 import { buildVerificationRecordName, verifyDomainOwnership } from "./domain-verification.js";
 import { createTenantsRepository } from "../../db/repositories/tenants.repository.js";
 import { createWebhookEndpointsRepository } from "../../db/repositories/webhook-endpoints.repository.js";
+import type { AccessTokenClaims } from "../auth/access-token-claims.js";
+import { assertCanGrant } from "../auth/tenant-access.js";
 import { DATABASE } from "../core/core.module.js";
 import { resolveRateLimitPolicy } from "../rate-limit/rate-limit-policy.js";
 
@@ -494,6 +496,18 @@ export class TenantsService {
       createdAt: user.createdAt,
       updatedAt: user.updatedAt
     };
+  }
+
+  // Assigning a role hands out its permissions, so the actor must already hold all of them.
+  async assertCanAssignRoles(tenantId: string, roleSlugs: readonly string[], actor: AccessTokenClaims) {
+    const roles = createRolesRepository(this.db);
+    const rolePermissions = createRolePermissionsRepository(this.db);
+    for (const slug of roleSlugs) {
+      const role = await roles.findBySlugForTenant(tenantId, slug);
+      if (role) {
+        assertCanGrant(actor, await rolePermissions.listPermissionSlugsByRoleId(role.id));
+      }
+    }
   }
 
   async listRoles(tenantId: string) {

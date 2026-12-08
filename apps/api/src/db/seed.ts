@@ -46,7 +46,7 @@ const admin =
     passwordHash: await hashPassword(process.env.SEED_ADMIN_PASSWORD ?? "change-me-now")
   }));
 
-const PERMISSION_SLUGS = ["tenants:read", "tenants:write", "plans:read", "plans:write"] as const;
+const PERMISSION_SLUGS = ["tenants:read", "tenants:write", "plans:read", "plans:write", "platform:admin"] as const;
 const permissionIds: string[] = [];
 
 for (const slug of PERMISSION_SLUGS) {
