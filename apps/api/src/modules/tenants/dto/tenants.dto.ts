@@ -19,6 +19,7 @@ import {
   IsString,
   IsUrl,
   IsUUID,
+  Max,
   Min,
   MaxLength,
   MinLength
@@ -119,6 +120,8 @@ export class TenantAgentConfigDto implements TenantAgentConfigRequest {
 
   @IsOptional()
   @IsInt()
+  @Min(1000)
+  @Max(60000)
   timeoutMs: number = 15000;
 
   @IsOptional()

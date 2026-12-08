@@ -6,7 +6,7 @@ import type {
   UpdateTenantRequest
 } from "@faqchatbot/contracts";
 import { createHash, randomBytes } from "node:crypto";
-import { ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { hashPassword } from "../../auth/password.js";
 import type { Database } from "../../db/client.js";
 import type { conversations } from "../../db/schema.js";
@@ -35,6 +35,7 @@ import { createTenantsRepository } from "../../db/repositories/tenants.repositor
 import { createWebhookEndpointsRepository } from "../../db/repositories/webhook-endpoints.repository.js";
 import type { AccessTokenClaims } from "../auth/access-token-claims.js";
 import { assertCanGrant } from "../auth/tenant-access.js";
+import { assertPublicDestination } from "../agent-router/egress-guard.js";
 import { DATABASE } from "../core/core.module.js";
 import { resolveRateLimitPolicy } from "../rate-limit/rate-limit-policy.js";
 
@@ -132,6 +133,11 @@ export class TenantsService {
 
   async upsertAgentConfig(tenantId: string, input: TenantAgentConfigRequest) {
     await this.get(tenantId);
+    if (input.webhookUrl) {
+      await assertPublicDestination(input.webhookUrl).catch((error: unknown) => {
+        throw new BadRequestException(error instanceof Error ? error.message : "Invalid webhook URL");
+      });
+    }
 
     let webhookEndpointId: string | null = null;
     if (input.webhookUrl && input.webhookSecretRef) {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import type { Sql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDatabase, type Database } from "../../db/client.js";
@@ -317,6 +317,21 @@ describe("TenantsService", () => {
     const list = await tenantsService.listRoles(tenant.id);
     const found = list.find((row) => row.id === created.id);
     expect(found?.permissionSlugs).toEqual([permissionSlug]);
+  });
+
+  it("rejects an agent webhook pointing at an internal address", async () => {
+    const plan = await createPlan();
+    const tenant = await tenantsService.create({ publicId: `tenant-${randomUUID()}`, name: "Acme Inc", planId: plan.id });
+
+    await expect(
+      tenantsService.upsertAgentConfig(tenant.id, {
+        provider: "custom",
+        webhookUrl: "http://169.254.169.254/latest/meta-data",
+        webhookSecretRef: "secret",
+        timeoutMs: 15000,
+        retryPolicy: {}
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it("only lets an actor assign roles whose permissions they already hold", async () => {

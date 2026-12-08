@@ -1,5 +1,6 @@
 import type { MessageContent } from "@faqchatbot/contracts";
 import { AgentRoutingError } from "./agent-adapter.js";
+import { assertPublicDestination } from "./egress-guard.js";
 
 export const extractMessageText = (content: MessageContent): string => {
   if (content.type === "text") {
@@ -30,11 +31,14 @@ export const postJson = async ({ url, headers = {}, body, timeoutMs }: JsonPostO
   const timeout = setTimeout(() => controller.abort(), Math.max(timeoutMs, 1));
 
   try {
+    await assertPublicDestination(url);
+    // A redirect could bounce to an internal address the guard never saw; 3xx falls into !ok below.
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body),
-      signal: controller.signal
+      signal: controller.signal,
+      redirect: "manual"
     });
 
     if (!response.ok) {
