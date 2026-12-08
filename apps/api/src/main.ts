@@ -72,7 +72,10 @@ const bootstrap = async () => {
     .addBearerAuth()
     .build();
 
-  SwaggerModule.setup("docs", app, SwaggerModule.createDocument(app, config));
+  // Opt-in: the docs map the whole admin API, and deployed .env files may still say NODE_ENV=development.
+  if (process.env.ENABLE_API_DOCS === "true") {
+    SwaggerModule.setup("docs", app, SwaggerModule.createDocument(app, config));
+  }
 
   const port = Number(process.env.API_PORT ?? 3000);
   await app.listen({ host: "0.0.0.0", port });

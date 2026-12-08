@@ -144,6 +144,7 @@ export class PaginationQueryDto {
   @Type(() => Number)
   @IsInt()
   @IsPositive()
+  @Max(100)
   limit?: number;
 
   @IsOptional()

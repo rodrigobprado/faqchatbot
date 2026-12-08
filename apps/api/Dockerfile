@@ -26,6 +26,7 @@ COPY --from=build /app/packages/contracts/package.json ./packages/contracts/pack
 COPY --from=build /app/packages/logger/dist ./packages/logger/dist
 COPY --from=build /app/packages/logger/package.json ./packages/logger/package.json
 COPY --from=deps /app/node_modules ./node_modules
+USER node
 EXPOSE 3000
 CMD ["node", "apps/api/dist/main.js"]
 

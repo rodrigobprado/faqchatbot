@@ -73,9 +73,9 @@ describe("StorageService", () => {
 
     const result = await service.upload({
       tenantId: "tenant-1",
-      buffer: Buffer.from("bytes"),
+      buffer: Buffer.from("\x89PNG\r\n\x1a\nbytes", "latin1"),
       mimeType: "image/png",
-      sizeBytes: 5
+      sizeBytes: 13
     });
 
     expect(s3.send).toHaveBeenCalledWith(expect.any(PutObjectCommand));
@@ -92,6 +92,15 @@ describe("StorageService", () => {
         mimeType: "image/png"
       }),
     );
+  });
+
+  it("rejects content that does not match the declared type", async () => {
+    const { service, s3 } = buildService();
+
+    await expect(
+      service.upload({ tenantId: "tenant-1", buffer: Buffer.from("<script>alert(1)</script>"), mimeType: "image/png", sizeBytes: 25 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(s3.send).not.toHaveBeenCalled();
   });
 
   it("lists files for a tenant", async () => {

@@ -31,6 +31,17 @@ const ALLOWED_MIME_TYPES = new Set([
 ]);
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+
+// The multipart MIME type comes from the client; check the file's magic bytes agree with it.
+const startsWith = (buffer: Buffer, signature: string, offset = 0) =>
+  buffer.subarray(offset, offset + signature.length).toString("latin1") === signature;
+const MAGIC_BYTES: Record<string, (buffer: Buffer) => boolean> = {
+  "image/png": (buffer) => startsWith(buffer, "\x89PNG\r\n\x1a\n"),
+  "image/jpeg": (buffer) => startsWith(buffer, "\xff\xd8\xff"),
+  "image/gif": (buffer) => startsWith(buffer, "GIF87a") || startsWith(buffer, "GIF89a"),
+  "image/webp": (buffer) => startsWith(buffer, "RIFF") && startsWith(buffer, "WEBP", 8),
+  "application/pdf": (buffer) => startsWith(buffer, "%PDF-")
+};
 const SIGNED_URL_EXPIRY_SECONDS = 900;
 
 export type UploadFileInput = {
@@ -64,6 +75,9 @@ export class StorageService {
 
   async upload(input: UploadFileInput): Promise<{ fileId: string; objectKey: string }> {
     this.assertUploadAllowed(input.mimeType, input.sizeBytes);
+    if (!MAGIC_BYTES[input.mimeType]?.(input.buffer)) {
+      throw new BadRequestException(`File content does not match "${input.mimeType}"`);
+    }
 
     const objectKey = `${input.tenantId}/${randomUUID()}`;
     await this.s3.send(
@@ -71,7 +85,9 @@ export class StorageService {
         Bucket: this.env.S3_BUCKET,
         Key: objectKey,
         Body: input.buffer,
-        ContentType: input.mimeType
+        ContentType: input.mimeType,
+        // Never let a PDF render inline from the bucket's origin.
+        ...(input.mimeType === "application/pdf" ? { ContentDisposition: "attachment" } : {})
       }),
     );
 
