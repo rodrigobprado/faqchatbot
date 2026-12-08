@@ -1,7 +1,5 @@
 import type { Dashboard } from "../useDashboard.js";
-import {
-  tenantWorkspaces,
-} from "../dashboard-model.js";
+import { tenantWorkspaces } from "../dashboard-model.js";
 
 export const TenantRail = ({ d }: { d: Dashboard }) => {
   const {
@@ -12,6 +10,7 @@ export const TenantRail = ({ d }: { d: Dashboard }) => {
     tenantWorkspace,
     setTenantWorkspace,
     selectedTenant,
+    isPlatformAdmin,
   } = d;
 
   return (
@@ -41,25 +40,27 @@ export const TenantRail = ({ d }: { d: Dashboard }) => {
                 : "Escolha um tenant na aba Lista para liberar Detalhes, Widget, Segurança e Agente."}
             </small>
           </div>
-          {tenantWorkspaces.map((workspace) => (
-            <button
-              key={workspace.id}
-              type="button"
-              className={tenantWorkspace === workspace.id ? "tab-link is-active" : "tab-link"}
-              onClick={() => setTenantWorkspace(workspace.id)}
-              title={workspace.description}
-              disabled={
-                !selectedTenant &&
-                (workspace.id === "details" ||
-                  workspace.id === "widget" ||
-                  workspace.id === "security" ||
-                  workspace.id === "agent")
-              }
-            >
-              <span>{workspace.label}</span>
-              <small>{workspace.description}</small>
-            </button>
-          ))}
+          {tenantWorkspaces
+            .filter((workspace) => isPlatformAdmin || workspace.id !== "create")
+            .map((workspace) => (
+              <button
+                key={workspace.id}
+                type="button"
+                className={tenantWorkspace === workspace.id ? "tab-link is-active" : "tab-link"}
+                onClick={() => setTenantWorkspace(workspace.id)}
+                title={workspace.description}
+                disabled={
+                  !selectedTenant &&
+                  (workspace.id === "details" ||
+                    workspace.id === "widget" ||
+                    workspace.id === "security" ||
+                    workspace.id === "agent")
+                }
+              >
+                <span>{workspace.label}</span>
+                <small>{workspace.description}</small>
+              </button>
+            ))}
         </div>
       ) : null}
     </>

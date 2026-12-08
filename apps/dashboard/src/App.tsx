@@ -47,7 +47,7 @@ export const App = () => {
 
         <OverviewMetrics d={d} />
         <SettingsPanel d={d} />
-        <PlansPanel d={d} />
+        {d.isPlatformAdmin ? <PlansPanel d={d} /> : null}
 
         <div className="panel-section panel-tenants tenant-panels-stack">
           <section
@@ -55,7 +55,7 @@ export const App = () => {
             data-tenant-panel-group="list create"
           >
             <TenantListPanel d={d} />
-            <TenantCreatePanel d={d} />
+            {d.isPlatformAdmin ? <TenantCreatePanel d={d} /> : null}
           </section>
 
           <TenantDetailPanel d={d} />

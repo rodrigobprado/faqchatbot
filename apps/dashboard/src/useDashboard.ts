@@ -81,6 +81,7 @@ import {
   copyTextToClipboard,
   listOrEmpty,
   paginateTenants,
+  hasPlatformAdmin,
 } from "./dashboard-model.js";
 
 export const useDashboard = () => {
@@ -1327,9 +1328,12 @@ export const useDashboard = () => {
     }
   };
 
+  const isPlatformAdmin = session ? hasPlatformAdmin(session.accessToken) : false;
+
   return {
     session,
     setSession,
+    isPlatformAdmin,
     tenants,
     setTenants,
     plans,

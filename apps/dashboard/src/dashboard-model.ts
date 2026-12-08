@@ -17,6 +17,17 @@ import {
   type TenantRecord,
 } from "./api.js";
 
+// ponytail: UI hint only, read from the access token's claims; the API enforces platform:admin itself.
+export const hasPlatformAdmin = (accessToken: string): boolean => {
+  try {
+    const payload = (accessToken.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/");
+    const permissions = (JSON.parse(atob(payload)) as { permissions?: unknown }).permissions;
+    return Array.isArray(permissions) && permissions.includes("platform:admin");
+  } catch {
+    return false;
+  }
+};
+
 export const STORAGE_KEY = "faqchatbot.dashboard.session.v1";
 export const AUTH_EXPIRED_FLASH_KEY = "faqchatbot.dashboard.auth-expired";
 export const AUTH_EXPIRED_MESSAGE = "Sessao expirada. Entre novamente.";

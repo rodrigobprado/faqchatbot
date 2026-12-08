@@ -5,8 +5,12 @@ import { App } from "./App.js";
 
 type MockResponseBody = Record<string, unknown>;
 
+// Only the payload matters: the dashboard reads `permissions` from it to decide what to show.
+const fakeAccessToken = (permissions: string[]) =>
+  `header.${btoa(JSON.stringify({ permissions }))}.signature`;
+
 const adminSession = {
-  accessToken: "access-token-1",
+  accessToken: fakeAccessToken(["platform:admin", "tenants:read", "tenants:write"]),
   refreshToken: "refresh-token-1",
   expiresInSeconds: 900,
   user: {
@@ -19,6 +23,7 @@ const adminSession = {
 
 const restrictedSession = {
   ...adminSession,
+  accessToken: fakeAccessToken(["tenants:read", "tenants:write"]),
   user: {
     ...adminSession.user,
     roles: ["admin"],
@@ -474,13 +479,13 @@ describe("App interactions", () => {
       "/v1/admin/tenants",
       expect.objectContaining({
         headers: expect.objectContaining({
-          Authorization: "Bearer access-token-1",
+          Authorization: `Bearer ${adminSession.accessToken}`,
         }),
       }),
     );
   });
 
-  it("surfaces the backend's own permission error for admins without tenants:write", async () => {
+  it("hides platform-only panels from tenant admins", async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValueOnce(jsonResponse(200, healthResponse));
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { data: restrictedSession, meta: {} }));
@@ -495,47 +500,29 @@ describe("App interactions", () => {
 
     await flush();
 
-    const emailInput = document.querySelector('input[type="email"]') as HTMLInputElement;
-    const passwordInput = document.querySelector('input[type="password"]') as HTMLInputElement;
-    const loginButton = document.querySelector('button[type="submit"]') as HTMLButtonElement;
-
-    fillInput(emailInput, "admin@acme.test");
-    fillInput(passwordInput, "senha-super-secreta");
+    fillInput(document.querySelector('input[type="email"]') as HTMLInputElement, "admin@acme.test");
+    fillInput(
+      document.querySelector('input[type="password"]') as HTMLInputElement,
+      "senha-super-secreta",
+    );
 
     await act(async () => {
-      loginButton.click();
+      (document.querySelector('button[type="submit"]') as HTMLButtonElement).click();
     });
 
     await flush();
 
-    expect(document.body.textContent).not.toContain("modo restrito");
     expect(document.body.textContent).toContain(restrictedSession.user.roles.join(", "));
+    expect(document.body.textContent).toContain("Dominios autorizados");
 
-    const createSection = document.querySelector("#config") as HTMLElement;
-    const [publicIdInput, nameInput, planSelect, localeInput] = Array.from(
-      createSection.querySelectorAll("input, select"),
-    ) as [HTMLInputElement, HTMLInputElement, HTMLSelectElement, HTMLInputElement];
-
-    fillInput(publicIdInput, "nova-conta");
-    fillInput(nameInput, "Nova Conta");
-    fillInput(planSelect, "plan-starter");
-    fillInput(localeInput, "pt-BR");
-
-    const createButton = Array.from(createSection.querySelectorAll("button")).find((button) =>
-      button.textContent?.includes("Criar tenant"),
-    ) as HTMLButtonElement;
-
-    expect(createButton.disabled).toBe(false);
-
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse(403, { error: { message: "Missing required permission", code: "forbidden" } }),
+    const navLabels = Array.from(document.querySelectorAll(".sidebar-nav button")).map(
+      (button) => button.textContent ?? "",
     );
-
-    await act(async () => {
-      createButton.click();
-    });
-
-    await waitForBodyText("Missing required permission");
+    expect(navLabels.some((label) => label.includes("Planos"))).toBe(false);
+    expect(navLabels.some((label) => label.includes("Tenants"))).toBe(true);
+    expect(document.querySelector("#config")).toBeNull();
+    expect(document.body.textContent).not.toContain("Planos disponíveis");
+    expect(document.body.textContent).not.toContain("Excluir tenant");
   });
 
   it("filters the tenant list by search, status and plan", async () => {
