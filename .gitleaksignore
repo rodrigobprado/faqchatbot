@@ -4,3 +4,5 @@ d79982104914c312ea3cabd75e1a242f96fd8690:apps/dashboard/src/api.test.ts:generic-
 d85215efafd47f0e07ad8a848ae40c7a83b092b3:apps/dashboard/src/App.interaction.test.tsx:generic-api-key:1105
 d8a6beeaa3e117db015b54d7b81680b79ecd2b07:apps/dashboard/src/App.interaction.test.tsx:generic-api-key:763
 d8a6beeaa3e117db015b54d7b81680b79ecd2b07:apps/dashboard/src/api.test.ts:generic-api-key:105
+# Chave AES fictícia usada só no job de CI (SECRETS_ENCRYPTION_KEY).
+947aed3419b428fe942d2432b73497aa7c722e17:.github/workflows/ci.yml:generic-api-key:47
