@@ -1,6 +1,5 @@
 import "reflect-metadata";
 
-import { randomUUID } from "node:crypto";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import multipart from "@fastify/multipart";
@@ -12,6 +11,7 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import type { RawRequestDefaultExpression, RawServerDefault } from "fastify";
 import { buildCorsOriginValidator } from "./common/dynamic-origin.js";
+import { resolveRequestId } from "./common/request-id.js";
 import { HttpExceptionFilter } from "./common/http-exception.filter.js";
 import { ResponseEnvelopeInterceptor } from "./common/response-envelope.interceptor.js";
 import type { Database } from "./db/client.js";
@@ -24,10 +24,10 @@ const bootstrap = async () => {
     AppModule,
     new FastifyAdapter({
       logger: true,
-      genReqId: (request: RawRequestDefaultExpression<RawServerDefault>) => {
-        const incoming = request.headers["x-correlation-id"];
-        return typeof incoming === "string" && incoming.length > 0 ? incoming : randomUUID();
-      }
+      // Only the proxy in front of us may set X-Forwarded-For; otherwise any client could pick its rate-limit IP.
+      trustProxy: process.env.TRUST_PROXY ?? "loopback",
+      genReqId: (request: RawRequestDefaultExpression<RawServerDefault>) =>
+        resolveRequestId(request.headers["x-correlation-id"])
     }),
   );
 
