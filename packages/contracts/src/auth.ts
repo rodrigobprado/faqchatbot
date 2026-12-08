@@ -23,6 +23,8 @@ export const refreshTokenRequestSchema = z.object({
 
 export const refreshTokenResponseSchema = z.object({
   accessToken: z.string().min(1),
+  // Rotated on every refresh: the previous refresh token stops working.
+  refreshToken: z.string().min(1),
   expiresInSeconds: z.number().int().positive()
 });
 

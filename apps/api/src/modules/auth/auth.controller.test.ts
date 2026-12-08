@@ -22,4 +22,13 @@ describe("AuthController", () => {
     expect(refresh).toHaveBeenCalledWith("refresh-token", "203.0.113.7");
     expect(result.accessToken).toBe("new-a");
   });
+
+  it("delegates logout to AuthService", async () => {
+    const logout = vi.fn().mockResolvedValue(undefined);
+    const controller = new AuthController({ logout } as unknown as AuthService);
+
+    await controller.logout({ refreshToken: "refresh-token" });
+
+    expect(logout).toHaveBeenCalledWith("refresh-token");
+  });
 });

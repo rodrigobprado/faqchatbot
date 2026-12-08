@@ -28,6 +28,7 @@ import {
   listTenantDomains,
   listTenantSystemLogs,
   loginAdmin,
+  logoutAdmin,
   refreshAdmin,
   revokeTenantApiKey,
   updateTenant,
@@ -430,7 +431,7 @@ export const useDashboard = () => {
 
       try {
         const refreshed = await refreshAdmin(session.refreshToken);
-        setSession(refreshed);
+        setSession((current) => (current ? { ...current, ...refreshed } : current));
         return action(refreshed.accessToken);
       } catch {
         throw new ApiError("Sessao expirada. Entre novamente.", 401);
@@ -741,6 +742,9 @@ export const useDashboard = () => {
   };
 
   const handleLogout = () => {
+    if (session) {
+      void logoutAdmin(session.refreshToken);
+    }
     setSession(null);
     setTenants([]);
     setPlans([]);

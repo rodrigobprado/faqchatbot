@@ -128,11 +128,43 @@ export const loginAdmin = (payload: LoginPayload): Promise<AdminSession> =>
     body: JSON.stringify(payload),
   });
 
-export const refreshAdmin = (refreshToken: string): Promise<AdminSession> =>
-  requestJson<AdminSession>("/v1/auth/refresh", {
+export type RefreshedTokens = Pick<AdminSession, "accessToken" | "refreshToken" | "expiresInSeconds">;
+
+// Refresh tokens are single-use on the API (reuse revokes the session), so concurrent 401s and stale
+// closures still holding the old token must share one rotation instead of each spending the token.
+const REFRESH_SHARE_MS = 30_000;
+const refreshesInFlight = new Map<string, Promise<RefreshedTokens>>();
+
+export const refreshAdmin = (refreshToken: string): Promise<RefreshedTokens> => {
+  const pending = refreshesInFlight.get(refreshToken);
+  if (pending) {
+    return pending;
+  }
+
+  const request = requestJson<RefreshedTokens>("/v1/auth/refresh", {
     method: "POST",
     body: JSON.stringify({ refreshToken }),
   });
+  refreshesInFlight.set(refreshToken, request);
+  request.then(
+    () => setTimeout(() => refreshesInFlight.delete(refreshToken), REFRESH_SHARE_MS),
+    () => refreshesInFlight.delete(refreshToken),
+  );
+  return request;
+};
+
+// Best effort: the local session is dropped regardless of the outcome.
+export const logoutAdmin = async (refreshToken: string): Promise<void> => {
+  try {
+    await fetch("/v1/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+  } catch {
+    // ignored: the token still expires on its own
+  }
+};
 
 export const getPlatformHealth = (): Promise<PlatformHealthRecord> =>
   requestJson<PlatformHealthRecord>("/health");

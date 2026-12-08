@@ -64,7 +64,7 @@ beforeAll(() => {
   ({ db, client } = createDatabase(databaseUrl));
   const env = parseEnvironment(process.env);
   redis = new Redis(env.REDIS_URL);
-  authService = new AuthService(db, env, new JwtService(), new RateLimiterService(redis));
+  authService = new AuthService(db, env, new JwtService(), new RateLimiterService(redis), redis);
 });
 
 afterAll(async () => {
@@ -134,6 +134,30 @@ describe("AuthService.refresh", () => {
 
     expect(result.accessToken).toBeTruthy();
     expect(result.expiresInSeconds).toBeGreaterThan(0);
+  });
+
+  it("rotates the refresh token and treats reuse of the old one as theft", async () => {
+    const password = "correct horse battery staple";
+    const { email } = await createLoggedInFixture(password);
+    const { refreshToken: first } = await authService.login(email, password, anyIp());
+
+    const { refreshToken: second } = await authService.refresh(first, anyIp());
+    expect(second).not.toBe(first);
+
+    await expect(authService.refresh(first, anyIp())).rejects.toBeInstanceOf(UnauthorizedException);
+    // Reuse revoked the whole family, including the token issued by the legitimate rotation.
+    await expect(authService.refresh(second, anyIp())).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it("stops accepting a refresh token after logout", async () => {
+    const password = "correct horse battery staple";
+    const { email } = await createLoggedInFixture(password);
+    const { refreshToken } = await authService.login(email, password, anyIp());
+
+    await authService.logout(refreshToken);
+
+    await expect(authService.refresh(refreshToken, anyIp())).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(authService.logout("not-a-jwt")).resolves.toBeUndefined();
   });
 
   it("rejects a malformed refresh token", async () => {

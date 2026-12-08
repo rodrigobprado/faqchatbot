@@ -21,6 +21,12 @@ export class AuthController {
     return this.authService.login(body.email, body.password, clientIp);
   }
 
+  @Post("logout")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  logout(@Body() body: RefreshTokenDto) {
+    return this.authService.logout(body.refreshToken);
+  }
+
   @Post("refresh")
   @HttpCode(HttpStatus.OK)
   refresh(@Body() body: RefreshTokenDto, @Ip() clientIp: string) {

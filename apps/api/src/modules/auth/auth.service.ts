@@ -6,6 +6,8 @@ import { Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 // which needs a real (non `import type`) reference.
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { JwtService } from "@nestjs/jwt";
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
+import { Redis } from "ioredis";
 import { hashPassword, verifyPassword } from "../../auth/password.js";
 import type { Database } from "../../db/client.js";
 import { createAuditLogsRepository } from "../../db/repositories/audit-logs.repository.js";
@@ -13,7 +15,7 @@ import { createRolePermissionsRepository } from "../../db/repositories/role-perm
 import { createUserRolesRepository } from "../../db/repositories/user-roles.repository.js";
 import { createUsersRepository } from "../../db/repositories/users.repository.js";
 import type { AccessTokenClaims } from "./access-token-claims.js";
-import { DATABASE, ENV } from "../core/core.module.js";
+import { DATABASE, ENV, REDIS } from "../core/core.module.js";
 import { RateLimitExceededException } from "../rate-limit/rate-limit-exceeded.exception.js";
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 import { RateLimiterService } from "../rate-limit/rate-limiter.service.js";
@@ -36,7 +38,12 @@ type RefreshTokenClaims = {
   sub: string;
   tenantId: string;
   scope: "admin_refresh";
+  jti?: string;
 };
+
+// Each refresh token is single-use: its jti lives in Redis until it is rotated, revoked or expires.
+const refreshKey = (jti: string) => `auth:refresh:${jti}`;
+const userRefreshSetKey = (userId: string) => `auth:refresh-user:${userId}`;
 
 @Injectable()
 export class AuthService {
@@ -45,6 +52,7 @@ export class AuthService {
     @Inject(ENV) private readonly env: PlatformEnvironment,
     private readonly jwtService: JwtService,
     private readonly limiter: RateLimiterService,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   async login(email: string, password: string, clientIp: string): Promise<AdminLoginResponse> {
@@ -80,7 +88,7 @@ export class AuthService {
 
     return {
       accessToken: this.signAccessToken(user.id, user.tenantId, roleSlugs, permissionSlugs),
-      refreshToken: this.signRefreshToken(user.id, user.tenantId),
+      refreshToken: await this.issueRefreshToken(user.id, user.tenantId),
       expiresInSeconds: ACCESS_TOKEN_TTL_SECONDS,
       user: { id: user.id, email: user.email, tenantId: user.tenantId, roles: roleSlugs }
     };
@@ -89,6 +97,14 @@ export class AuthService {
   async refresh(refreshToken: string, clientIp: string): Promise<RefreshTokenResponse> {
     await this.throttle("refresh_ip", clientIp, LOGIN_LIMITS.refreshIp);
     const claims = await this.verifyRefreshToken(refreshToken);
+
+    // A token that verifies but is no longer stored was already rotated: treat it as stolen.
+    const consumed = claims.jti ? await this.redis.del(refreshKey(claims.jti)) : 0;
+    if (consumed === 0) {
+      await this.revokeAllRefreshTokens(claims.sub);
+      throw new UnauthorizedException("Refresh token has been revoked");
+    }
+    await this.redis.srem(userRefreshSetKey(claims.sub), claims.jti ?? "");
 
     const users = createUsersRepository(this.db);
     const user = await users.findById(claims.sub);
@@ -101,8 +117,25 @@ export class AuthService {
 
     return {
       accessToken: this.signAccessToken(user.id, user.tenantId, roleSlugs, permissionSlugs),
+      refreshToken: await this.issueRefreshToken(user.id, user.tenantId),
       expiresInSeconds: ACCESS_TOKEN_TTL_SECONDS
     };
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    const claims = await this.verifyRefreshToken(refreshToken).catch(() => null);
+    if (claims?.jti) {
+      await this.redis.del(refreshKey(claims.jti));
+      await this.redis.srem(userRefreshSetKey(claims.sub), claims.jti);
+    }
+  }
+
+  async revokeAllRefreshTokens(userId: string): Promise<void> {
+    const jtis = await this.redis.smembers(userRefreshSetKey(userId));
+    if (jtis.length > 0) {
+      await this.redis.del(...jtis.map(refreshKey));
+    }
+    await this.redis.del(userRefreshSetKey(userId));
   }
 
   private async throttle(scope: string, key: string, policy: { limit: number; windowSeconds: number }) {
@@ -148,8 +181,16 @@ export class AuthService {
     });
   }
 
-  private signRefreshToken(userId: string, tenantId: string): string {
-    const claims: RefreshTokenClaims = { sub: userId, tenantId, scope: "admin_refresh" };
+  private async issueRefreshToken(userId: string, tenantId: string): Promise<string> {
+    const jti = randomUUID();
+    await this.redis
+      .multi()
+      .set(refreshKey(jti), userId, "EX", REFRESH_TOKEN_TTL_SECONDS)
+      .sadd(userRefreshSetKey(userId), jti)
+      .expire(userRefreshSetKey(userId), REFRESH_TOKEN_TTL_SECONDS)
+      .exec();
+
+    const claims: RefreshTokenClaims = { sub: userId, tenantId, scope: "admin_refresh", jti };
     return this.jwtService.sign(claims, {
       secret: this.env.JWT_REFRESH_SECRET,
       expiresIn: REFRESH_TOKEN_TTL_SECONDS

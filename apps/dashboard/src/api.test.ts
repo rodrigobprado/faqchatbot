@@ -23,6 +23,7 @@ import {
   listTenantDomains,
   listTenantSystemLogs,
   loginAdmin,
+  logoutAdmin,
   refreshAdmin,
   revokeTenantApiKey,
   updateTenantUserRoles,
@@ -413,5 +414,29 @@ describe("API helpers", () => {
         status: "suspended",
       }),
     ).resolves.toEqual(updatedUser);
+  });
+});
+
+describe("refreshAdmin", () => {
+  it("shares one rotation between concurrent callers holding the same token", async () => {
+    const tokens = { accessToken: "a2", refreshToken: "r2", expiresInSeconds: 900 };
+    const fetchMock = vi.mocked(fetch).mockResolvedValue(jsonResponse(200, tokens));
+
+    const [first, second] = await Promise.all([refreshAdmin("r-shared"), refreshAdmin("r-shared")]);
+
+    expect(first).toEqual(tokens);
+    expect(second).toEqual(tokens);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("logoutAdmin", () => {
+  it("posts the refresh token and never throws", async () => {
+    const fetchMock = vi.mocked(fetch).mockResolvedValueOnce(noContentResponse());
+    await expect(logoutAdmin("r1")).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith("/v1/auth/logout", expect.objectContaining({ method: "POST" }));
+
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    await expect(logoutAdmin("r1")).resolves.toBeUndefined();
   });
 });
