@@ -584,3 +584,24 @@ Transformar o `apps/dashboard` atual em uma interface operacional completa para 
 - Erros padronizados.
 - Cobertura igual ou maior que 80%.
 - Documentacao atualizada quando o comportamento publico mudar.
+
+## 23. Pendencias abertas (atualizado em 2026-12-08)
+
+Contexto: as correcoes de seguranca #26 a #34 estao em `main` (ate `984cb8e`). CI, Docker, Security e Sync passam; o CD falha por infraestrutura do servidor, entao nada disso esta em producao ainda.
+
+### Bloqueante (servidor)
+
+- [ ] Reparar o cluster Postgres 15 `main` do servidor de deploy (erro `Invalid data directory for cluster 15 main`).
+- [ ] Criar o banco de teste `<db>_main_cd_test` com `OWNER=<db>_main` e `ALTER SCHEMA public OWNER TO <db>_main`.
+- [ ] Rodar o CD de novo e confirmar o deploy.
+
+### Apos o primeiro deploy bem-sucedido
+
+- [ ] Guardar a `SECRETS_ENCRYPTION_KEY` gerada no `.env` do servidor (`shared/.env`). Nunca trocar nem perder: os segredos de agente cifrados no banco ficam ilegiveis.
+- [ ] Conferir no log do deploy se algum segredo JWT foi regenerado (`JWT_*_SECRET regenerado`). Se sim, a producao usava o placeholder `change-me-in-development`; tratar tokens antigos como comprometidos.
+- [ ] Atualizar copias externas do `.env` do servidor (backup, cofre) com os novos segredos JWT e a chave de criptografia.
+- [ ] Avisar os usuarios: todos precisam fazer login de novo (refresh com `jti` da #31 e possivel troca dos segredos JWT da #33).
+- [ ] Verificar que `db:migrate` cifrou os segredos de agente existentes (`secret_ref` com prefixo `v1:`).
+- [ ] Conferir se existe role `platform_admin` em algum tenant que nao seja o da plataforma; remover se houver.
+- [ ] Manter `ENABLE_API_DOCS=false` em producao; ligar o Swagger so em ambientes internos.
+- [ ] Validar no dashboard com um usuario sem `platform:admin`: Planos, Criar tenant, edicao e exclusao de tenant ficam ocultos (#34).
